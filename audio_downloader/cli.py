@@ -80,12 +80,18 @@ def main(argv: Sequence[str] | None = None) -> int:
             if not downloaders:
                 print(json.dumps({"outcome": "failed", "message": "unknown source"}) if args.as_json else "Unknown source")
                 return 2
+        if args.command == "weekly-run":
+            # AgInfo and RodeoShow are owned by the daily aginfo-run, so the Sunday
+            # weekly run excludes them to avoid a double fetch and a publish race.
+            downloaders = [downloader for downloader in downloaders if downloader.name not in DAILY_FEATURE_SOURCES]
         if args.command == "aginfo-run":
             downloaders = [downloader for downloader in downloaders if downloader.name in DAILY_FEATURE_SOURCES]
         if args.command == "nightly-retry":
             terminal = {Outcome.SUCCESS, Outcome.IDLE, Outcome.SKIPPED}
             outcomes = state.latest_outcomes()
-            downloaders = [downloader for downloader in downloaders if outcomes.get(downloader.name) not in terminal]
+            downloaders = [downloader for downloader in downloaders
+                           if downloader.name not in DAILY_FEATURE_SOURCES
+                           and outcomes.get(downloader.name) not in terminal]
         results = WeeklyOrchestrator(Runner(settings, state)).run(downloaders, args.command)
         notify_batch(notifier, args.command, results)
     if args.as_json:
