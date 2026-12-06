@@ -65,7 +65,7 @@ sudo deploy/install-ubuntu.sh --repo-dir "$PWD" --env-file /tmp/audio-downloader
    journalctl -u audio-downloader-nbc.service -n 100 --no-pager
    ```
 
-Do not disable Windows jobs until a full Linux week reports every verified source successful. AgInfo and RODEOSHOW run together daily at 22:11 Pacific.
+Do not disable Windows jobs until a full Linux week reports every verified source successful. AgInfo and RODEOSHOW run together daily at 23:15 Pacific.
 
 ## Upgrades and transfer
 
