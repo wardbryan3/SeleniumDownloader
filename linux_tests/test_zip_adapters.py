@@ -38,6 +38,24 @@ def test_whittler_rejects_incomplete_zip(tmp_path, monkeypatch) -> None:
     assert downloader.fetch(tmp_path / "staging").outcome == Outcome.FAILED
 
 
+def test_whittler_ignores_archived_parts_in_subfolders(tmp_path, monkeypatch) -> None:
+    # The provider keeps old shows in an archive subfolder. Those part files must
+    # not collide with the current show's root-level parts as duplicate parts.
+    archive = zip_file(tmp_path / "provider.zip", {
+        "Show 828 Part A.mp3": b"a", "Show 828 Part B (2).mp3": b"b",
+        "Show 828 Part C (2).mp3": b"c", "Show 828 Part D.mp3": b"d",
+        "Excel Songlist/": b"",
+        "Excel Songlist/Show 538 Part B.mp3": b"old-b",
+        "Excel Songlist/Show 820 Part D.mp3": b"old-d",
+        "Excel Songlist/Show 535 Songlist.xls": b"junk",
+    })
+    downloader = WhittlerDownloader("https://example.test/whittler.zip")
+    monkeypatch.setattr(downloader, "_download", lambda staging, name: archive)
+    result = downloader.fetch(tmp_path / "staging")
+    assert result.outcome == Outcome.SUCCESS
+    assert [artifact.path.read_bytes() for artifact in result.artifacts] == [b"a", b"b", b"c", b"d"]
+
+
 def test_northwest_selects_stable_members_and_ignores_dated_program(tmp_path, monkeypatch) -> None:
     archive = zip_file(tmp_path / "provider.zip", {
         **{f"NWoutdoors{number}.mp3": bytes([number]) for number in range(1, 6)},

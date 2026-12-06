@@ -167,6 +167,11 @@ class WhittlerDownloader(ZipDownloader):
             found: dict[str, str] = {}
             with zipfile.ZipFile(archive) as zip_handle:
                 for member in zip_handle.namelist():
+                    # Only the current show's parts live at the archive root. The
+                    # provider keeps old shows in subfolders (e.g. "Excel Songlist/"),
+                    # whose part files would otherwise collide as duplicate parts.
+                    if "/" in member.rstrip("/"):
+                        continue
                     name = Path(member).name
                     matched = re.search(r"(?:part|pt)[ _.-]*([a-d])(?:\b|[_.-])", name, re.IGNORECASE)
                     if matched and name.lower().endswith(".mp3"):
