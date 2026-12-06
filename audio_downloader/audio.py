@@ -41,3 +41,22 @@ def overlay_tag(promo: Path, tag: Path, output: Path, ffmpeg: str = "ffmpeg", ff
         raise AudioProcessingError("FFmpeg tag overlay failed") from error
     if not output.is_file() or output.stat().st_size == 0:
         raise AudioProcessingError("FFmpeg did not create promo")
+
+
+def strip_metadata(source: Path, output: Path, ffmpeg: str = "ffmpeg") -> None:
+    """Drop all tags (BSI Start/End Date, Category, XMP) without re-encoding audio.
+
+    Some providers (e.g. Northwest Outdoors) embed BSI air-window dates in ID3
+    tags, which make the cart expire in playout. Removing the metadata with a
+    stream copy leaves the audio bit-for-bit identical.
+    """
+    if shutil.which(ffmpeg) is None:
+        raise AudioProcessingError("ffmpeg unavailable")
+    command = [ffmpeg, "-nostdin", "-y", "-i", str(source), "-map_metadata", "-1",
+               "-c", "copy", str(output)]
+    try:
+        subprocess.run(command, check=True, capture_output=True, text=True, timeout=120)
+    except (OSError, subprocess.SubprocessError) as error:
+        raise AudioProcessingError("FFmpeg metadata strip failed") from error
+    if not output.is_file() or output.stat().st_size == 0:
+        raise AudioProcessingError("FFmpeg did not create stripped output")

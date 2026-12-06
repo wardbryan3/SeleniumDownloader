@@ -48,12 +48,16 @@ def test_northwest_selects_stable_members_and_ignores_dated_program(tmp_path, mo
     downloader = NorthwestOutdoorsDownloader("https://example.test/nwo.zip", tag)
     monkeypatch.setattr(downloader, "_download", lambda staging, name: archive)
     monkeypatch.setattr(adapters, "overlay_tag", lambda source, tag, target, *_: target.write_bytes(source.read_bytes() + b"-tagged"))
+    monkeypatch.setattr(adapters, "strip_metadata", lambda source, target, *_: target.write_bytes(source.read_bytes() + b"-stripped"))
     result = downloader.fetch(tmp_path / "staging")
     assert result.outcome == Outcome.SUCCESS
+    # Carts keep their stable names; the promo takes the exact BSI name in Promos.
     assert [artifact.contract.filename for artifact in result.artifacts] == [
-        "NWoutdoors1.mp3", "NWoutdoors2.mp3", "NWoutdoors3.mp3", "NWoutdoors4.mp3", "NWoutdoors5.mp3", "NWoutdoors_promo.mp3",
+        "NWoutdoors1.mp3", "NWoutdoors2.mp3", "NWoutdoors3.mp3", "NWoutdoors4.mp3", "NWoutdoors5.mp3", "NWOUTPR-KORV.mp3",
     ]
-    assert (tmp_path / "staging" / "NWoutdoors_promo.mp3").read_bytes() == b"promo-tagged"
+    # Carts are stripped of provider date frames; promo is tag-overlaid (not stripped).
+    assert (tmp_path / "staging" / "NWoutdoors1.mp3").read_bytes() == bytes([1]) + b"-stripped"
+    assert (tmp_path / "staging" / "NWOUTPR-KORV.mp3").read_bytes() == b"promo-tagged"
     assert not (tmp_path / "staging" / "NWoutdoors092626.mp3").exists()
 
 
