@@ -51,6 +51,8 @@ run rm -rf "$INSTALL_ROOT/audio_downloader" "$INSTALL_ROOT/deploy"
 run cp -a "$REPO_DIR/audio_downloader" "$REPO_DIR/deploy" "$INSTALL_ROOT/"
 run install -o root -g root -m 644 "$REPO_DIR/pyproject.toml" "$INSTALL_ROOT/pyproject.toml"
 run chown -R root:root "$INSTALL_ROOT"
+# Upload wrapper runs each command then rclone-copies output to Dropbox.
+run install -o root -g root -m 755 "$INSTALL_ROOT/deploy/upload-after-run.sh" "$INSTALL_ROOT/upload-after-run.sh"
 run python3 -m venv "$INSTALL_ROOT/venv"
 run "$INSTALL_ROOT/venv/bin/pip" install --upgrade pip
 run "$INSTALL_ROOT/venv/bin/pip" install "$INSTALL_ROOT"

@@ -35,7 +35,16 @@ sudo deploy/install-ubuntu.sh --repo-dir "$PWD" --env-file /tmp/audio-downloader
 
    Put provider, Gmail, and TTWN credentials only in this host file. Never copy it into repo, Dropbox, archive, fixture, or support ticket.
 
-3. Configure official Dropbox daemon under `audio-downloader` account. Point `AUDIO_OUTPUT_ROOT` at its synced folder. Confirm `pgrep -u audio-downloader dropbox` succeeds before enabling timers.
+3. Configure rclone for the station Dropbox under the `audio-downloader` account.
+   Run `rclone authorize "dropbox"` on a machine with a browser signed into the
+   station Dropbox, then write the token into `/var/lib/audio-downloader/rclone.conf`
+   (owner `audio-downloader:audio-downloader`, mode 600, remote name `dropbox`).
+   The config MUST be writable by that user: rclone rewrites it to persist a
+   refreshed access token. The upload wrapper pushes `AUDIO_OUTPUT_ROOT` to the
+   Dropbox root with `rclone copy` (never `sync`), so the local subfolders
+   `GLOBAL FEATURES`, `Promos`, and `NBC` map to the matching Dropbox folders.
+   Confirm `rclone --config /var/lib/audio-downloader/rclone.conf about dropbox:`
+   reaches the correct account before enabling timers.
 
 4. Install tracked release and systemd units.
 
