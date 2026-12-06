@@ -12,7 +12,7 @@ rc=$?
 OUT="${AUDIO_OUTPUT_ROOT:-/var/lib/audio-downloader/dropbox}"
 CONF="/var/lib/audio-downloader/rclone.conf"
 if [ -f "$CONF" ] && [ -d "$OUT" ]; then
-    /usr/bin/rclone --config "$CONF" copy "$OUT" dropbox: --update \
+    /usr/bin/rclone --config "$CONF" copy "$OUT" dropbox: --update --exclude "*.new" \
         --checksum --transfers 2 --low-level-retries 10 --log-level INFO \
         || echo "audio-downloader: rclone upload to Dropbox failed" >&2
 fi
