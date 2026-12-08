@@ -33,7 +33,14 @@ def test_witc_fetches_eight_segments_and_only_nearest_promo(tmp_path, monkeypatc
     assert result.outcome == Outcome.SUCCESS
     assert len(result.artifacts) == 9
     assert result.details == {"insecure_transport": True}
-    assert {item.path.name for item in result.artifacts} >= {"Weekend Promo 2026-07-11.mp3"}
+    # Dated provider names are rewritten to the fixed names BSI reads.
+    assert {item.path.name for item in result.artifacts} == {
+        "WITC_HR1_PT1.mp3", "WITC_HR1_PT2.mp3", "WITC_HR1_PT3.mp3", "WITC_HR1_PT4.mp3",
+        "WITC_HR2_PT1.mp3", "WITC_HR2_PT2.mp3", "WITC_HR2_PT3.mp3", "WITC_HR2_PT4.mp3",
+        "WITC_PROMO.mp3",
+    }
+    assert (tmp_path / "WITC_PROMO.mp3").exists()
+    # Only the nearest upcoming-Saturday promo is taken; the later one is left.
     assert not (tmp_path / "Weekend Promo 2026-07-18.mp3").exists()
 
 

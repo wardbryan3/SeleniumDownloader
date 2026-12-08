@@ -19,7 +19,7 @@ from zoneinfo import ZoneInfo
 
 import requests
 
-from ..audio import AudioProcessingError, overlay_tag
+from ..audio import AudioProcessingError, overlay_tag, strip_metadata
 from ..models import Artifact, FileContract, Outcome, SourceResult
 
 
@@ -89,12 +89,13 @@ class NorthwestOutdoorsDownloader(ZipDownloader):
 
     SEGMENT_PATTERN: ClassVar[re.Pattern[str]] = re.compile(r"^nwoutdoors([1-5])\.mp3$", re.IGNORECASE)
     CARTS: ClassVar[tuple[str, ...]] = tuple(f"NWoutdoors{number}.mp3" for number in range(1, 6))
-    PROMO_NAME = "NWoutdoors_promo.mp3"
+    PROMO_MEMBER = "NWoutdoors_promo.mp3"  # name inside the provider archive
+    PROMO_OUTPUT = "NWOUTPR-KORV.mp3"      # exact name BSI reads in Dropbox Promos
 
     def __init__(self, url: str | None, tag_file: Path | None = None,
                  ffmpeg: str = "ffmpeg", ffprobe: str = "ffprobe") -> None:
         contracts = [FileContract(name) for name in self.CARTS]
-        contracts.append(FileContract(self.PROMO_NAME, destination="Promos"))
+        contracts.append(FileContract(self.PROMO_OUTPUT, destination="Promos"))
         super().__init__("northwest_outdoors", url, contracts)
         self.tag_file, self.ffmpeg, self.ffprobe = tag_file, ffmpeg, ffprobe
 
@@ -106,14 +107,14 @@ class NorthwestOutdoorsDownloader(ZipDownloader):
             filename = Path(member).name
             segment = cls.SEGMENT_PATTERN.fullmatch(filename)
             target = f"NWoutdoors{segment.group(1)}.mp3" if segment else (
-                cls.PROMO_NAME if filename.lower() == cls.PROMO_NAME.lower() else None
+                cls.PROMO_OUTPUT if filename.lower() == cls.PROMO_MEMBER.lower() else None
             )
             if target is None:
                 continue
             if target in selected:
                 raise ValueError(f"duplicate Northwest member {target}")
             selected[target] = member
-        if set(selected) != {*cls.CARTS, cls.PROMO_NAME}:
+        if set(selected) != {*cls.CARTS, cls.PROMO_OUTPUT}:
             raise ValueError("missing Northwest segments or promo")
         return selected
 
@@ -129,6 +130,16 @@ class NorthwestOutdoorsDownloader(ZipDownloader):
                     with zip_handle.open(members[contract.filename]) as source, target.open("wb") as output:
                         shutil.copyfileobj(source, output)
                     artifacts.append(Artifact(target, contract))
+            # Strip provider BSI date frames (Start Date/End Date) off the carts
+            # so they do not expire in playout; the promo is cleaned by the tag
+            # overlay below, which re-encodes and drops the same metadata.
+            for cart in artifacts:
+                if cart.contract.destination == "Promos":
+                    continue
+                stripped = cart.path.with_name(f"stripped-{cart.path.name}")
+                strip_metadata(cart.path, stripped, self.ffmpeg)
+                cart.path.unlink()
+                stripped.replace(cart.path)
             promo = next(item for item in artifacts if item.contract.destination == "Promos")
             if self.tag_file is None:
                 raise AudioProcessingError("tag asset missing")
@@ -156,6 +167,11 @@ class WhittlerDownloader(ZipDownloader):
             found: dict[str, str] = {}
             with zipfile.ZipFile(archive) as zip_handle:
                 for member in zip_handle.namelist():
+                    # Only the current show's parts live at the archive root. The
+                    # provider keeps old shows in subfolders (e.g. "Excel Songlist/"),
+                    # whose part files would otherwise collide as duplicate parts.
+                    if "/" in member.rstrip("/"):
+                        continue
                     name = Path(member).name
                     matched = re.search(r"(?:part|pt)[ _.-]*([a-d])(?:\b|[_.-])", name, re.IGNORECASE)
                     if matched and name.lower().endswith(".mp3"):
@@ -338,13 +354,20 @@ class WeekendInTheCountryDownloader(FtpDownloader):
                 promo = self.select_upcoming_saturday_promo(remote_names, datetime.now(ZoneInfo("America/Los_Angeles")).date())
                 if len(segments) != 8 or promo is None:
                     raise ValueError("expected eight WITC segments and one upcoming-Saturday promo")
-                files = [*segments, promo]
                 artifacts = []
-                for filename in files:
-                    target = staging / filename
-                    self.download_file(common, host, f"{self.ROOT_DIRECTORY}/{filename}", target)
-                    contract = next((item for item in self.contracts if item.filename == filename), FileContract(filename))
-                    artifacts.append(Artifact(target, contract))
+                # Rename dated provider segments to the fixed names BSI reads,
+                # e.g. ..._hr1_seg1.mp3 -> WITC_HR1_PT1.mp3, promo -> WITC_PROMO.mp3.
+                for remote_name in segments:
+                    hour_part = re.search(r"hr(\d+)_seg(\d+)", remote_name, re.IGNORECASE)
+                    if hour_part is None:  # segments already matched hr\d+_seg\d+; defensive only
+                        raise ValueError(f"unexpected WITC segment name {remote_name}")
+                    output_name = f"WITC_HR{int(hour_part.group(1))}_PT{int(hour_part.group(2))}.mp3"
+                    target = staging / output_name
+                    self.download_file(common, host, f"{self.ROOT_DIRECTORY}/{remote_name}", target)
+                    artifacts.append(Artifact(target, FileContract(output_name)))
+                promo_target = staging / "WITC_PROMO.mp3"
+                self.download_file(common, host, f"{self.ROOT_DIRECTORY}/{promo}", promo_target)
+                artifacts.append(Artifact(promo_target, FileContract("WITC_PROMO.mp3")))
             return SourceResult(self.name, Outcome.SUCCESS, artifacts,
                                 message="authorized insecure plain-FTP transport", details={"insecure_transport": True})
         except (OSError, subprocess.SubprocessError, ValueError) as error:
