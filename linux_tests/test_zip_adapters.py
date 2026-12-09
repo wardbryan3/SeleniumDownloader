@@ -79,6 +79,23 @@ def test_northwest_selects_stable_members_and_ignores_dated_program(tmp_path, mo
     assert not (tmp_path / "staging" / "NWoutdoors092626.mp3").exists()
 
 
+def test_northwest_accepts_single_letter_segment_typo() -> None:
+    # Real provider case (2026-12): part 1 shipped as "NWoutdoor1.mp3" (no "s").
+    # The full set is present, so select_members must map the typo to cart 1 and
+    # still ignore the dated full program "NWoutdoors121226.mp3".
+    names = [
+        "NWoutdoor1.mp3", "NWoutdoors2.mp3", "NWoutdoors3.mp3",
+        "NWoutdoors4.mp3", "NWoutdoors5.mp3", "NWoutdoors_promo.mp3",
+        "NWoutdoors121226.mp3",
+    ]
+    selected = NorthwestOutdoorsDownloader.select_members(names)
+    assert selected["NWoutdoors1.mp3"] == "NWoutdoor1.mp3"
+    assert set(selected) == {
+        "NWoutdoors1.mp3", "NWoutdoors2.mp3", "NWoutdoors3.mp3",
+        "NWoutdoors4.mp3", "NWoutdoors5.mp3", "NWOUTPR-KORV.mp3",
+    }
+
+
 def test_northwest_rejects_incomplete_archive(tmp_path, monkeypatch) -> None:
     archive = zip_file(tmp_path / "provider.zip", {"NWoutdoors1.mp3": b"one"})
     downloader = NorthwestOutdoorsDownloader("https://example.test/nwo.zip", tmp_path / "tag.wav")

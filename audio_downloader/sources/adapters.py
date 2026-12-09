@@ -87,7 +87,11 @@ class ZipDownloader(HttpDownloader):
 class NorthwestOutdoorsDownloader(ZipDownloader):
     """Select five stable carts and promo; ignore weekly dated full-program member."""
 
-    SEGMENT_PATTERN: ClassVar[re.Pattern[str]] = re.compile(r"^nwoutdoors([1-5])\.mp3$", re.IGNORECASE)
+    # Tolerate a provider typo in the trailing "s": some weeks part 1 ships as
+    # "NWoutdoor1.mp3" instead of "NWoutdoors1.mp3". The dated full program
+    # (e.g. "NWoutdoors121226.mp3") still cannot match: a single 1-5 digit must
+    # be immediately followed by ".mp3".
+    SEGMENT_PATTERN: ClassVar[re.Pattern[str]] = re.compile(r"^nwoutdoors?([1-5])\.mp3$", re.IGNORECASE)
     CARTS: ClassVar[tuple[str, ...]] = tuple(f"NWoutdoors{number}.mp3" for number in range(1, 6))
     PROMO_MEMBER = "NWoutdoors_promo.mp3"  # name inside the provider archive
     PROMO_OUTPUT = "NWOUTPR-KORV.mp3"      # exact name BSI reads in Dropbox Promos
